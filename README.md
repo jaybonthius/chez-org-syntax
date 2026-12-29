@@ -13,7 +13,7 @@ An Org parser for threaded Chez Scheme 10.4.1. It reads a string without followi
 
 `org-parse` takes two optional lists of strings: default TODO words and extra link types. The defaults are `("TODO" "DONE")` and `()`. A `"|"` separates unfinished and finished words; without it the last word is finished. File keywords take precedence.
 
-`org-kind`, `org-start` and `org-end` apply to nodes and named ranges. Offsets count characters from zero, exclude the end and preserve CRLF. `org-children`, `org-markup`, `org-contents` and `org-parts` return immutable vectors. Markup and contents partition the node; plain text lies between children. `org-path-at` takes a node and offset and returns the enclosing nodes, innermost first.
+`org-kind`, `org-start` and `org-end` apply to nodes and named ranges. Offsets count characters in the original string from zero, exclude the end and count both characters of CRLF. Headlines cover whole subtrees. Headlines and sections include trailing blank lines; other elements stop after their last nonblank line. `org-children`, `org-markup`, `org-contents` and `org-parts` return immutable vectors. Markup and contents partition the node; plain text lies between children. `org-path-at` takes a node and offset and returns the enclosing nodes, innermost first.
 
 `org-part` finds a source range by name, `org-property` a computed value. Both return `#f` for absence. For example, a `headline` has a `title` part and a `level` property. A `link` has an `address`, an optional `description` and properties `format`, `type` and `path`. See `tests/parts-test.sps` for more examples.
 

@@ -4,7 +4,12 @@
 (define (letter? c) (or (char<=? #\a c #\z) (char<=? #\A c #\Z)))
 (define (alphanumeric? c) (or (char-alphabetic? c) (char-numeric? c)))
 (define (label? c) (or (alphanumeric? c) (memv c '(#\_ #\-))))
-(define (footnote-label? c) (or (label? c) (memq (char-general-category c) '(So Sc))))
+(define (word-character? c)
+  (or (alphanumeric? c) (char<=? #\x1f000 c #\x1faff)
+      (char<=? #\x2600 c #\x2604) (char<=? #\x2607 c #\x260d)
+      (char<=? #\x2610 c #\x261b) (char=? c #\x261d) (char<=? #\x261f c #\x263f)
+      (char=? c #\x2641) (char<=? #\x2643 c #\x265f) (char<=? #\x2670 c #\x2767)))
+(define (footnote-label? c) (or (word-character? c) (memv c '(#\_ #\- #\$ #\% #\'))))
 (define (at? s i end c) (and (fx< i end) (char=? (string-ref s i) c)))
 
 (define (prefix? s i end str)
@@ -30,3 +35,12 @@
     (if (fx= i b) '()
         (let ([j (word-end s i b)])
           (cons (substring s i j) (loop (blanks s j b)))))))
+
+(define (matching-close s start end open close)
+  (and (at? s start end open)
+       (let loop ([i (fx+ start 1)] [depth 1])
+         (and (fx< i end)
+              (let ([c (string-ref s i)])
+                (cond [(char=? c open) (loop (fx+ i 1) (fx+ depth 1))]
+                      [(char=? c close) (if (fx= depth 1) i (loop (fx+ i 1) (fx- depth 1)))]
+                      [else (loop (fx+ i 1) depth)]))))))

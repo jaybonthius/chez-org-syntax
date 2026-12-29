@@ -2,8 +2,7 @@
 
 (define (modifier-parts value)
   (if value
-      (let* ([n (string-length value)]
-             [i (let start ([i 0]) (if (char-numeric? (string-ref value i)) i (start (+ i 1))))]
+      (let* ([i (let start ([i 0]) (if (char-numeric? (string-ref value i)) i (start (+ i 1))))]
              [j (let end ([j i]) (if (char-numeric? (string-ref value j)) (end (+ j 1)) j))])
         (list (case (substring value 0 i)
                 [("+") "cumulate"] [("++") "catch-up"] [(".+") "restart"] [("-") "all"] [("--") "first"])
@@ -19,7 +18,8 @@
     (map slice (filter (lambda (p) (eq? (org-kind p) key)) (vector->list (org-parts node)))))
   (define (property key)
     (let ([x (org-property node key)]) (if (symbol? x) (symbol->string x) x)))
-  (define (date n) (and n (append (node-id n) (parts text n))))
+  (define (date n)
+    (and n (memq n (vector->list (org-children node))) (append (node-id n) (parts text n))))
   (define (end-date)
     (let* ([dates (all 'date)] [times (all 'time)]
            [d (and (pair? dates) (car (last-pair dates)))]

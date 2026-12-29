@@ -18,7 +18,7 @@
 (define (objects s settings start limit context)
   (define pairs #f)
   (define cache '())
-  (define radio (settings-radio settings))
+  (define radio (and (not (eq? context 'radio)) (settings-radio settings)))
   (define (balanced i end)
     (unless pairs (set! pairs (delimiter-index s start limit)))
     (let ([p (fxvector-ref pairs (fx- i start))]) (and (fx<= 0 p) (fx< p end) p)))
@@ -36,7 +36,7 @@
   (define (search key from end pattern)
     (let ([j (next key from (lambda (j) (prefix? s j limit pattern)))])
       (and (fx<= (fx+ j (string-length pattern)) end) j)))
-  (define (emphasis i a end c mode)
+  (define (emphasis i a end c)
     (define (close? j)
       (and (char=? c (string-ref s j)) (not (border-space? (string-ref s (fx- j 1))))))
     (and (fx< (fx+ i 2) end)
@@ -48,7 +48,7 @@
                 [z (if (fx< j end) j (and (close? (fx- end 1)) (fx- end 1)))]
                 [kind (emphasis-kind c)])
            (and z (node kind i (fx+ z 1)
-                    (if (memq kind '(code verbatim)) '() (scan (fx+ i 1) z mode))
+                    (if (memq kind '(code verbatim)) '() (scan (fx+ i 1) z 'inline))
                     (list (make-range 'open i (fx+ i 1)) (make-range 'close z (fx+ z 1)))
                     (list (make-range 'value (fx+ i 1) z)))))))
   (define (script-close i end)
@@ -59,7 +59,7 @@
                       (and (fx< depth 3) (loop (fx+ k 1) (fx+ depth 1)))]
                      [(char=? (string-ref s k) (string-ref s z)) (loop (fx+ k 1) (fx- depth 1))]
                      [else (loop (fx+ k 1) depth)])))))
-  (define (script i a end c mode)
+  (define (script i a end c)
     (let ([j (fx+ i 1)])
       (and (fx> i a) (fx< j end) (not (border-space? (string-ref s (fx- i 1))))
            (let* ([enclosed? (memv (string-ref s j) '(#\{ #\())]
@@ -67,7 +67,7 @@
                   [left (if enclosed? (fx+ j 1) j)])
              (and z
                   (node (if (char=? c #\_) 'subscript 'superscript) i (if enclosed? (fx+ z 1) z)
-                    (scan left z mode)
+                    (scan left z 'inline)
                     (list (make-range 'open i left) (and enclosed? (make-range 'close z (fx+ z 1))))
                     (list (make-range 'value left z))))))))
   (define (bracket-link i end)
@@ -84,10 +84,19 @@
     (let* ([a (fx+ i 1)] [colon (link-colon s a end settings)]
            [close (and colon (search 'angle (fx+ colon 1) end ">"))])
       (and close (link-node s settings 'angle i (fx+ close 1) a close #f '()))))
+  (define last-colon -1)
+  (define starts '())
   (define (plain-link i end)
     (let ([colon (next 'type i (lambda (j) (not (scheme-char? (string-ref s j)))))])
-      (and (at? s colon end #\:) (fx<= (fx- colon i) (settings-max-type-length settings))
-           (known-type? settings (substring s i colon))
+      (and (at? s colon end #\:)
+           (begin
+             (unless (fx= colon last-colon)
+               (set! last-colon colon)
+               (set! starts (matching-starts s i colon (settings-suffixes settings))))
+             (let drop ()
+               (when (and (pair? starts) (fx< (car starts) i))
+                 (set! starts (cdr starts)) (drop)))
+             (and (pair? starts) (fx= (car starts) i)))
            (let* ([start (fx+ colon 1)] [z (plain-end s start end)])
              (and (fx> z (fx+ start 1)) (link-node s settings 'plain i z i z #f '()))))))
   (define (target i end)
@@ -111,55 +120,65 @@
                 (list (make-range 'open i a) (make-range 'close b (fx+ b 1))) (list label) '((type . standard)))]
              [else #f]))))
   (define (citation-key? c)
-    (or (label? c) (memv c '(#\. #\: #\+ #\/ #\? #\! #\$ #\& #\*))))
-  (define (reference a b end)
-    (let* ([at (let find ([j a])
-                 (let ([i (find-char s j b #\@)])
-                   (and i (if (and (fx< (fx+ i 1) b) (citation-key? (string-ref s (fx+ i 1))))
-                              i (find (fx+ i 1))))))]
-           [start (and at (fx+ at 1))]
-           [z (and start (skip s start b citation-key?))])
-      (and at (fx> z start)
-           (node 'citation-reference a end (append (scan a at 'citation) (scan z b 'citation))
-             (list (make-range 'prefix at start) (between 'separator b end))
-             (list (make-range 'key start z) (between 'prefix a at) (between 'suffix z b))))))
+    (or (alphanumeric? c)
+        (and (char<=? #\! c #\~) (not (memv c '(#\" #\, #\; #\= #\[ #\\ #\]))))))
+  (define (key-start? i)
+    (and (at? s i limit #\@) (fx< (fx+ i 1) limit) (citation-key? (string-ref s (fx+ i 1)))))
+  (define (reference a at b end)
+    (let* ([start (fx+ at 1)] [z (skip s start b citation-key?)]
+           [prefix (scan a at 'citation)] [suffix (scan z b 'citation)])
+      (node 'citation-reference a end (append prefix suffix)
+        (list (make-range 'prefix at start) (between 'separator b end))
+        (list (make-range 'key start z) (between 'prefix a at) (between 'suffix z b)))))
+  (define (citation-body i style a z)
+    ;; A semicolon need not introduce a reference. In @a;see;@b the
+    ;; intervening "see;" belongs to the second reference.
+    (let loop ([j a] [previous #f] [prefix #f] [children '()])
+      (let* ([at (next 'citation-key j key-start?)]
+             [b (or (find-char s j z #\;) z)] [end (if (fx= b z) z (fx+ b 1))])
+        (cond
+          [(fx< at b)
+           (let* ([prefix (or prefix (and (not previous) (fx> j a) (fx- j 1)))]
+                  [children (if (and prefix (not previous)) (reverse (scan a prefix 'citation)) children)]
+                  [ref (reference (or previous j) at b end)])
+             (loop end end prefix (cons ref children)))]
+          [(fx< b z) (loop end previous prefix children)]
+          [previous
+           (node 'citation i (fx+ z 1) (append (reverse children) (scan j z 'citation))
+             (list (make-range 'open i a) (and prefix (make-range 'separator prefix (fx+ prefix 1)))
+                   (make-range 'close z (fx+ z 1)))
+             (list style (and prefix (between 'prefix a prefix)) (between 'suffix j z)))]
+          [else #f]))))
   (define (citation i end)
     (and (prefix? s i end "[cite")
          (let* ([a (fx+ i 5)] [b (if (at? s a end #\/) (skip s a end (lambda (c) (or (label? c) (char=? c #\/)))) a)]
                 [z (and (at? s b end #\:) (balanced i end))])
-           (and z (fx< (next 'citation-key (fx+ b 1)
-                              (lambda (k) (and (at? s k limit #\@) (fx< (fx+ k 1) limit)
-                                               (citation-key? (string-ref s (fx+ k 1)))))) z)
-                (let loop ([j (fx+ b 1)] [children '()] [parts '()] [found? #f])
-                  (let* ([k (or (find-char s j z #\;) z)] [next (if (fx= k z) z (fx+ k 1))]
-                         [r (reference j k next)] [found? (or r found?)]
-                         [children (if r (cons r children) (append (reverse (scan j k 'citation)) children))]
-                         [parts (if r parts (cons (between (if found? 'suffix 'prefix) j k) parts))])
-                    (if (fx< k z) (loop next children parts found?)
-                        (and found?
-                             (node 'citation i (fx+ z 1) (reverse children)
-                               (list (make-range 'open i (fx+ b 1)) (make-range 'close z (fx+ z 1)))
-                               (cons (and (fx> b a) (between 'style (fx+ a 1) b)) (reverse parts)))))))))))
+           (and z (fx< (next 'citation-key (fx+ b 1) key-start?) z)
+                (citation-body i (between 'style (fx+ a 1) b) (fx+ b 1) z)))))
   (define (read-at i a end c mode)
-    (define minimal? (memq mode '(citation target)))
-    (define link? (not (or minimal? (eq? mode 'description))))
+    (define minimal? (eq? mode 'target))
+    (define link? (not (memq mode '(target citation description))))
+    (define dates? (not (memq mode '(target description))))
     (or (and radio link?
              (let ([j (hashtable-ref radio i #f)])
-               (and j (fx<= j end) (link-node s settings 'radio i j i j #f '()))))
+               (and j (fx<= j end) (link-node s settings 'radio i j i j #f (objects s settings i j 'radio)))))
         (case c
-          [(#\* #\/ #\+ #\= #\~) (emphasis i a end c mode)]
-          [(#\_) (or (emphasis i a end c mode) (script i a end c mode))]
-          [(#\^) (script i a end c mode)]
+          [(#\* #\/ #\+ #\= #\~) (emphasis i a end c)]
+          [(#\_) (or (emphasis i a end c) (script i a end c))]
+          [(#\^) (script i a end c)]
           [(#\$) (dollar-math s i a end search)]
-          [(#\\) (backslash-object s i a end search balanced)]
+          [(#\\) (backslash-object s i a end search (not (memq mode '(title tag cell citation target description))))]
           [(#\[) (and (not minimal?)
-                     (or (and link? (or (bracket-link i end) (timestamp s i end) (footnote i end) (citation i end)))
+                     (or (and link? (bracket-link i end))
+                         (and dates? (timestamp s i end))
+                         (and link? (not (eq? mode 'caption)) (footnote i end))
+                         (and link? (citation i end))
                          (and (not (eq? mode 'cell)) (cookie s i end))))]
-          [(#\<) (and link? (or (target i end) (timestamp s i end) (angle-link i end)))]
+          [(#\<) (and dates? (or (target i end) (timestamp s i end) (and link? (angle-link i end))))]
           [(#\{) (and (not minimal?) (macro-at s i end search))]
           [(#\@) (and (not minimal?) (snippet s i end search))]
           [else
-           (and (not minimal?) (letter? c) (or (fx= i a) (not (alphanumeric? (string-ref s (fx- i 1)))))
+           (and (not minimal?) (alphanumeric? c) (or (fx= i a) (not (alphanumeric? (string-ref s (fx- i 1)))))
                 (or (and (not (eq? mode 'cell)) (or (prefix? s i end "src_") (prefix? s i end "call_"))
                          (inline-source s i end balanced next))
                     (and link? (plain-link i end))))])))
@@ -173,4 +192,4 @@
                (if (and (fx< j end) (or (letter? (string-ref s j)) (digit? (string-ref s j))))
                    (word (fx+ j 1)) (loop j acc)))]
             [else (loop (fx+ i 1) acc)])))
-  (scan start limit context))
+  (scan start limit (if (eq? context 'radio) 'target context)))

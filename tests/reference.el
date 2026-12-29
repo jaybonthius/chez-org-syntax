@@ -14,6 +14,10 @@
    ((memq kind org-element-all-objects) (- end post))
    (t (save-excursion
         (goto-char end)
+        ;; Org counts an unfinished blank line at EOF in :post-blank too.
+        (when (and (> post 0) (not (bolp))
+                   (save-excursion (skip-chars-backward " \t" start) (bolp)))
+          (beginning-of-line))
         (while (and (> (point) start) (bolp)
                     (save-excursion (forward-line -1) (looking-at "[ \t]*$")))
           (forward-line -1))

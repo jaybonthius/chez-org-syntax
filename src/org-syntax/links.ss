@@ -1,7 +1,14 @@
-(define (scheme-char? c) (or (letter? c) (digit? c) (memv c '(#\+ #\- #\.))))
+(define (scheme-char? c) (or (label? c) (memv c '(#\+ #\.))))
 
 (define (known-type? settings name)
   (hashtable-ref (settings-types settings) (string-downcase name) #f))
+
+(define (matching-starts s from colon index)
+  (let loop ([i (fx- colon 1)] [branch index] [matches '()])
+    (let ([edge (and (fx>= i from) (assv (char-downcase (string-ref s i)) (type-branch-edges branch)))])
+      (if edge
+          (loop (fx- i 1) (cdr edge) (if (type-branch-terminal? (cdr edge)) (cons i matches) matches))
+          matches))))
 
 (define (link-colon s a end settings)
   (let ([i (skip s a end scheme-char?)])
@@ -20,7 +27,7 @@
              (if (and (pair? stack) (char=? c (car stack)))
                  (loop j (cdr stack) (if (null? (cdr stack)) j last)) last)]
             [else (loop j stack
-                    (if (and (null? stack) (or (alphanumeric? c) (memv c '(#\- #\/)))) j last))])))))
+                    (if (and (null? stack) (or (word-character? c) (memv c '(#\- #\/)))) j last))])))))
 
 (define (bracket-target-end s start end)
   (let loop ([i start])
@@ -118,11 +125,16 @@
   (sealed #t)
   (fields edges (mutable fallback) (mutable length)))
 
+(define (radio-word? c)
+  (and (alphanumeric? c)
+       (not (or (char<=? #\x3040 c #\x30ff) (char<=? #\x3400 c #\x9fff)
+                (char<=? #\xf900 c #\xfaff) (char<=? #\x20000 c #\x323af)))))
+
 (define (radio-tokens s a b proc)
   (let loop ([i b])
     (when (fx> i a)
       (let* ([k (fx- i 1)] [c (string-ref s k)]
-             [pred (cond [(char-whitespace? c) char-whitespace?] [(alphanumeric? c) alphanumeric?] [else #f])]
+             [pred (cond [(char-whitespace? c) char-whitespace?] [(radio-word? c) radio-word?] [else #f])]
              [j (let back ([j k]) (if (and pred (fx> j a) (pred (string-ref s (fx- j 1)))) (back (fx- j 1)) j))])
         (proc (if (char-whitespace? c) " " (string-foldcase (substring s j i))) j i)
         (loop j)))))
@@ -177,5 +189,5 @@
           (vector-for-each walk (org-node-children node))))
     (and (pair? targets)
          (make-settings (settings-todo-words config) (settings-done-words config)
-           (settings-states config) (settings-types config) (settings-max-type-length config) (settings-abbreviations config)
+           (settings-states config) (settings-types config) (settings-suffixes config) (settings-abbreviations config)
            (radio-matches s targets)))))

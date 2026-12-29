@@ -12,17 +12,19 @@
         (loop (+ k 1) (+ pos k 4))))
     s))
 
-(define (measure name text repeats)
+(define (measure-with name text repeats parse)
   (define (milliseconds t) (+ (* 1000 (time-second t)) (/ (time-nanosecond t) 1e6)))
   (collect (collect-maximum-generation))
   (let ([start (statistics)])
     (do ([i 0 (+ i 1)]) ((= i repeats))
-      (assert (= (string-length text) (org-end (org-parse text)))))
+      (assert (= (string-length text) (org-end (parse text)))))
     (let ([used (sstats-difference (statistics) start)])
       (printf "~a (~a characters): ~,3f ms CPU, ~d bytes allocated per parse (~d parses)\n"
         name (string-length text) (/ (milliseconds (sstats-cpu used)) repeats)
         (quotient (sstats-bytes used) repeats) repeats)
       (flush-output-port))))
+
+(define (measure name text repeats) (measure-with name text repeats org-parse))
 
 (for-each
   (lambda (file)
@@ -39,3 +41,10 @@
 (measure "open blocks" (repeat 100000 "#+begin_src x\n") 1)
 (measure "open drawers" (repeat 100000 ":open:\n") 1)
 (measure "open environments" (repeat 100000 "\\begin{eq}\n") 1)
+
+(for-each
+  (lambda (n)
+    (let ([types (list (make-string (* 2 n) #\x))])
+      (measure-with "link type" (string-append (repeat n "a-") ":abc") 1
+        (lambda (s) (org-parse s '() types)))))
+  '(1000 2000 4000 8000))

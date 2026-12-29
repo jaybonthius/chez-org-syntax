@@ -39,10 +39,19 @@
                        (or (fx= (fx+ p 7) right) (at? s (fx+ p 7) right #\space))
                        (make-range 'comment p (fx+ p 7)))]
          [left (if comment (blanks s (range-end comment) right) p)]
-         [title (make-range 'title left (trim s left right))])
+         [title-end (let loop ([i (trim s left right)])
+                      (if (and (fx> i left) (char=? (string-ref s (fx- i 1)) #\return))
+                          (loop (trim s left (fx- i 1))) i))]
+         [title (make-range 'title left title-end)])
     (node 'headline a end
       (append (objects s settings left (range-end title) 'title) children)
-      (list stars)
+      (cons* stars
+        (and priority (make-range 'priority-open (range-start priority) (fx+ (range-start priority) 2)))
+        (and priority (make-range 'priority-close (fx- (range-end priority) 1) (range-end priority)))
+        (if tags
+            (cons (make-range 'tag-separator (range-start (car tags)) (fx+ (range-start (car tags)) 1))
+              (map (lambda (tag) (make-range 'tag-separator (range-end tag) (fx+ (range-end tag) 1))) (cdr tags)))
+            '()))
       (cons* (make-range 'line a b) stars todo priority comment title (or tags '()))
       (list (cons 'level level) (cons 'todo-type state)
         (cons 'priority (and priority

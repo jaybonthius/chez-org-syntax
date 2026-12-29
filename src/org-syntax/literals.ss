@@ -44,12 +44,21 @@
                    (literal 'latex-fragment i (fx+ z 1) j z '())))]
            [else #f]))))
 
-(define (backslash-object s i a end search balanced)
+(define (fragment-close s p end)
+  (let* ([open (string-ref s p)] [close (if (char=? open #\[) #\] #\})])
+    (let loop ([i (fx+ p 1)])
+      (and (fx< i end)
+           (let ([c (string-ref s i)])
+             (cond [(char=? c close) i]
+                   [(or (char=? c open) (memv c '(#\return #\newline))) #f]
+                   [else (loop (fx+ i 1))]))))))
+
+(define (backslash-object s i a end search breaks?)
   (let ([j (fx+ i 1)])
     (and (fx< j end)
          (case (string-ref s j)
            [(#\\)
-            (and (or (fx= i a) (not (at? s (fx- i 1) end #\\)))
+            (and breaks? (or (fx= i a) (not (at? s (fx- i 1) end #\\)))
                  (let ([z (blanks s (fx+ j 1) end)])
                    (and (or (fx= z end) (at? s z end #\newline) (prefix? s z end "\r\n"))
                         (node 'line-break i (fx+ j 1) '() (list (make-range 'break i (fx+ j 1))) '()))))]
@@ -66,19 +75,20 @@
                    (let* ([z (entity-end s j k end)] [name (make-range 'name j (or z k))])
                      (if z
                          (literal 'entity i (if (prefix? s z end "{}") (fx+ z 2) z) j z (list name))
-                         (let args ([p k] [parts '()])
+                         (let args ([p (if (at? s k end #\*) (fx+ k 1) k)] [parts '()])
                            (cond
-                             [(and (fx< p end) (memv (string-ref s p) '(#\[ #\{)) (balanced p end))
+                             [(and (fx< p end) (memv (string-ref s p) '(#\[ #\{)) (fragment-close s p end))
                               => (lambda (z) (args (fx+ z 1) (cons (make-range 'argument (fx+ p 1) z) parts)))]
                              [else (literal 'latex-fragment i p j p (cons name (reverse parts)))]))))))]))))
 
 (define (call-parts s a b)
-  (let* ([start (skip s a b (lambda (c) (and (not (space? c)) (not (memv c '(#\[ #\())))))]
-         [open (find-char s start b #\()]
-         [close (and open (find-char s (fx+ open 1) b #\)))])
-    (list (between 'name a start) (and open (between 'inside-header start open))
+  (let* ([end (skip s a b (lambda (c) (and (not (space? c)) (not (memv c '(#\[ #\())))))]
+         [header (matching-close s end b #\[ #\])]
+         [open (if header (fx+ header 1) end)]
+         [close (matching-close s open b #\( #\))])
+    (list (between 'name a end) (and header (make-range 'inside-header (fx+ end 1) header))
           (and close (make-range 'arguments (fx+ open 1) close))
-          (and close (between 'end-header (fx+ close 1) b)))))
+          (and close (between 'end-header (blanks s (fx+ close 1) b) b)))))
 
 (define (inline-source s i end balanced next)
   (let* ([source? (prefix? s i end "src_")]
@@ -94,7 +104,7 @@
                 [z (if tail (fx+ tail 1) j)])
            (literal (if source? 'inline-src-block 'inline-babel-call) i z (fx+ open 1) close
              (list (make-range (if source? 'language 'name) a b)
-                   (and head (make-range 'parameters (fx+ b 1) head))
+                   (and head (make-range (if source? 'parameters 'inside-header) (fx+ b 1) head))
                    (make-range (if source? 'body 'arguments) (fx+ open 1) close)
                    (and tail (make-range 'end-header (fx+ j 1) tail))))))))
 

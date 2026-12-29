@@ -1,6 +1,7 @@
 (define (parse-document s defaults extra-types)
   (define lines (lines-of s))
   (define count (vector-length lines))
+  (define declarations '())
   (define (line i) (vector-ref lines i))
   (define (bol i) (if (fx= i count) (string-length s) (line-start (line i))))
   (define (kind i) (line-kind (line i)))
@@ -34,6 +35,8 @@
              [caption? (and attached? (string=? name "CAPTION"))]
              [option (keyword-option k)] [key (make-range 'key (fx+ a 2) (keyword-key-end k))]
              [call? (string=? name "CALL")])
+        (when (member name '("TODO" "SEQ_TODO" "TYP_TODO" "LINK"))
+          (set! declarations (cons l declarations)))
         (node (if call? 'babel-call 'keyword) (bol i) (bol (fx+ i 1))
           (if caption?
               (append (if option (inline (range-start option) (range-end option) 'caption) '())
@@ -57,6 +60,24 @@
                     (let* ([key (car parts)] [prefix (make-range 'prefix (line-first (line i)) (fx+ (range-end key) 1))])
                       (loop (fx+ i 1) (cons (node 'node-property (bol i) (bol (fx+ i 1)) '() (list prefix) parts) acc))))]
               [else #f])))
+    (define (escaped-commas opener j close)
+      (let loop ([i (fx- j 1)] [marks (list close)])
+        (if (fx<= i opener) marks
+            (let* ([l (line i)] [p (line-first l)] [b (line-end l)]
+                   [k (skip s p b (lambda (c) (char=? c #\,)))])
+              (loop (fx- i 1)
+                (if (and (fx> k p) (or (at? s k b #\*) (prefix? s k b "#+")))
+                    (cons (make-range 'escape p (fx+ p 1)) marks) marks))))))
+    (define (grid-marks i j)
+      (let loop ([k i] [marks '()])
+        (if (fx> k j) (reverse marks)
+            (let* ([l (line k)] [a (line-first l)] [b (line-end l)])
+              (if (eq? (kind k) 'grid)
+                  (loop (fx+ k 1) (cons (make-range 'rule a (trim s a b)) marks))
+                  (let bars ([p a] [marks marks])
+                    (cond [(find-char s p b #\|)
+                           => (lambda (z) (bars (fx+ z 1) (cons (make-range 'bar z (fx+ z 1)) marks)))]
+                          [else (loop (fx+ k 1) marks)])))))))
     (define (container i j property?)
       (let* ([l (line i)] [name (data i)] [a (bol i)] [b (bol (fx+ j 1))]
              [props (and property? (eq? (kind i) 'drawer) (string-ci=? name "properties")
@@ -83,7 +104,10 @@
                           (body (fx+ i 1) j)]
                          [(verse-block) (inline start end 'verse)]
                          [else '()])])
-        (node type a b children (list open close) (cons* open (make-range 'body start end) close parts))))
+        (node type a b children
+          (if (memq type '(src-block example-block export-block))
+              (cons open (escaped-commas i j close)) (list open close))
+          (cons* open (make-range 'body start end) close parts))))
     (define (row i)
       (let* ([l (line i)] [a (line-first l)] [end (line-end l)] [b (bol (fx+ i 1))])
         (if (prefix? s a end "|-")
@@ -93,7 +117,7 @@
                      [p (fx+ bar 1)] [q (or (find-char s p end #\|) end)]
                      [start (blanks s p q)] [z (trim s start q)]
                      [cells (if (and (fx= q end) (fx= start end)) cells
-                                (cons (node 'table-cell p q (inline start z 'cell) '()
+                                (cons (node 'table-cell p (if (fx= q end) z q) (inline start z 'cell) '()
                                         (list (make-range 'value start z))) cells))])
                 (if (fx= q end)
                     (node 'table-row (bol i) b (reverse cells) (reverse marks) '() '((type . standard)))
@@ -161,7 +185,7 @@
       (case (kind i)
         [(row) (table i end floor)]
         [(grid) (cond [(close i end) => (lambda (j)
-                                         (values (node 'table (bol i) (bol (fx+ j 1)) '() '() '() '((type . table.el))) (fx+ j 1)))]
+                                         (values (node 'table (bol i) (bol (fx+ j 1)) '() (grid-marks i j) '() '((type . table.el))) (fx+ j 1)))]
                       [else (paragraph i (bol i) end floor)])]
         [(item) (plain-list i end)]
         [(footnote-definition) (footnote i end)]
@@ -230,6 +254,10 @@
         (node 'org-data 0 (string-length s) (append prefix children) '() '()
           (list (cons 'todo-words (settings-todo-words settings)) (cons 'done-words (settings-done-words settings)))))))
   (index-closers! s lines)
-  (let* ([settings (file-settings s lines defaults extra-types)] [tree (parse settings)]
+  ;; Only the element walk knows which declarations lie outside literal
+  ;; blocks. A closing line beyond an enclosing element cannot hide them.
+  (let* ([base (file-settings s '() defaults extra-types)] [initial (parse base)]
+         [settings (if (null? declarations) base (file-settings s (reverse declarations) defaults extra-types))]
+         [tree (if (eq? base settings) initial (parse settings))]
          [radio (radio-settings s tree settings)])
     (if radio (parse radio) tree)))

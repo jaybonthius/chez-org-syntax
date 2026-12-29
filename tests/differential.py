@@ -42,7 +42,8 @@ def combinations():
                 'a /b %s/', 'a +b %s+', 'a _b %s_', 'a ~b %s~', 'a =b %s=', 'x_{b %s}', 'x^{b %s}']
     for i, context in enumerate(contexts):
         for j, obj in enumerate(objects):
-            for k, inner in enumerate(('%s', '*inner %s*', 'x_{inner %s}')):
+            for k, inner in enumerate(('%s', '*inner %s*', 'x_{inner %s}',
+                                       '%s end', '*inner %s end*', 'x_{inner %s end}')):
                 text = context % (inner % obj)
                 if obj == 'beacon':
                     text += '\n\n<<<beacon>>>'
@@ -71,6 +72,12 @@ def groups(paths):
     yield 'registered', {name: f'{name}:abc <{name}:abc> [[{name}:abc]]\n' for name in ('x_y', '2go')}
     text = C['y-mixed'] + C['n-bracket'] + C['x-frag'] + C['d-unclosed']
     yield 'prefixes', {f'prefix-{i}': text[:i] for i in range(len(text)+1)}
+    typing = ['* NEXT title\n#+TODO: NEXT | DONE\n* DONE first\n',
+              '#+caption[small [v2]]: With *emphasis*\n| a |\n#+begin_src sh -n5 -k :x 2\n,* foo\n#+end_src\n',
+              '<<<*Fast* train>>>\nThe *Fast* train is here.\n[cite:cf.;@john;@lee; end]\n',
+              '* TODO Check\r\nDEADLINE: <2026-12-29 Tue 12:45-13:45>\r\n- [X] 🐟\r\n',
+              '- outer\n  - inner\n    #+begin_quote\n    *bold*\n    #+end_quote\n- next\n']
+    yield 'typing', {f'typed-{i}-{k}': text[:k] for i, text in enumerate(typing) for k in range(len(text)+1)}
     if paths:
         yield 'public', {f'{i}-{p.stem}': p.read_bytes().decode() for i, p in enumerate(paths)}
 

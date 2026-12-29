@@ -22,15 +22,19 @@
     (and j (make-range (if delay? 'delay 'repeater) i
              (or (and (at? s j end #\/) (interval-end s (fx+ j 1) end)) j)))))
 
-(define (date-parts s a b)
-  (let loop ([i (fx+ a 10)] [parts (list (make-range 'date a (fx+ a 10)))])
-    (if (fx>= i b) (reverse parts)
-        (let* ([start (blanks s i b)] [end (word-end s start b)] [time (time-at s start end)]
-               [next (and time (at? s (range-end time) end #\-) (time-at s (fx+ (range-end time) 1) end))])
-          (cond [next (loop end (cons* next time parts))]
-                [time (loop end (cons time parts))]
-                [(modifier s start end) => (lambda (r) (loop end (cons r parts)))]
-                [else (loop end parts)])))))
+(define (date-parts s a b diary?)
+  (let ([z (if diary?
+               (let ([close (matching-close s (fx+ a 2) b #\( #\))]) (if close (fx+ close 1) b))
+               (fx+ a 10))])
+    (let loop ([i z] [parts (list (make-range (if diary? 'diary 'date) a z))] [timed? #f])
+      (if (fx>= i b) (reverse parts)
+          (let* ([start (blanks s i b)] [end (word-end s start b)]
+                 [time (and (not timed?) (time-at s start end))]
+                 [next (and time (at? s (range-end time) end #\-) (time-at s (fx+ (range-end time) 1) end))])
+            (cond [next (loop end (cons* next time parts) #t)]
+                  [time (loop end (cons time parts) #t)]
+                  [(modifier s start end) => (lambda (r) (loop end (cons r parts) timed?))]
+                  [else (loop end parts timed?)]))))))
 
 (define (stamp-close s i end)
   (and (fx< i end)
@@ -45,7 +49,7 @@
          [diary? (and active? (prefix? s a end "%%("))]
          [b (and (or diary? (date-at? s a end)) (stamp-close s a end))])
     (and b
-         (let* ([parts (if diary? (list (make-range 'diary a b)) (date-parts s a b))]
+         (let* ([parts (date-parts s a b diary?)]
                 [times (filter (lambda (p) (eq? (range-kind p) 'time)) parts)]
                 [time (and (pair? times) (car times))]
                 [hour (and time (range-start time))] [minute (and time (fx- (range-end time) 2))]
@@ -59,7 +63,7 @@
            (node 'timestamp i (fx+ last 1) '()
              (list (make-range 'open i a) (and close (make-range 'separator b next))
                    (make-range 'close last (fx+ last 1)))
-             (if close (append parts (date-parts s next close)) parts)
+             (if close (append parts (date-parts s next close #f)) parts)
              (list (cons 'type type) (cons 'year (and (not diary?) (number a 4)))
                    (cons 'month (and (not diary?) (number (fx+ a 5) 2)))
                    (cons 'day (and (not diary?) (number (fx+ a 8) 2)))
@@ -67,12 +71,12 @@
                    (cons 'minute (and time (number minute 2)))))))))
 
 (define (planning-line s kind start a b end)
-  (let loop ([i a] [parts '()] [dates '()] [marks '()])
+  (let loop ([i a] [parts '()] [dates '()] [marks '()] [effective '()])
     (cond
-      [(fx>= i b) (node kind start end (reverse dates) (reverse marks) (reverse parts))]
+      [(fx>= i b) (node kind start end (reverse dates) (reverse marks) (reverse parts) effective)]
       [(prefix? s i b "=>")
        (loop b (cons (between 'duration (blanks s (fx+ i 2) b) (trim s (fx+ i 2) b)) parts)
-         dates (cons (make-range 'separator i (fx+ i 2)) marks))]
+         dates (cons (make-range 'separator i (fx+ i 2)) marks) effective)]
       [else
        (let* ([colon (skip s i b letter?)]
               [key (and (at? s colon b #\:)
@@ -85,7 +89,8 @@
               [next (blanks s j b)]
               [date (and key (fx< next b) (memv (string-ref s next) '(#\< #\[)) (timestamp s next b))])
          (loop (if date (blanks s (range-end date) b) next) (cons part parts)
-           (if date (cons date dates) dates) (cons part marks)))])))
+           (if date (cons date dates) dates) (cons part marks)
+           (if date (cons (cons key date) effective) effective)))])))
 
 (define (clock? s start end)
   (define (duration? a)

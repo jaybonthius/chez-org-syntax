@@ -85,7 +85,7 @@
     (check (org-property caption 'affiliated?))
     (check-equal? '("caption" "short" "a *caption*") (parts s caption '(key option value)))
     (check-equal? '("sh" "-n 2" ":x arg" ",* hi\n") (parts s block '(language switches parameters body)))
-    (check-equal? '("#+begin_src sh -n 2 :x arg\n" "#+end_src") (marks s block))
+    (check-equal? '("#+begin_src sh -n 2 :x arg\n" "," "#+end_src") (marks s block))
     (check-equal? "*caption*" (extract s (first caption 'bold)))))
 
 (test "table separators and formula"

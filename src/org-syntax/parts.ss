@@ -1,16 +1,16 @@
 (define (switches-end s start end)
   (let loop ([i start] [last start])
-    (if (and (fx< (fx+ i 1) end) (memv (string-ref s i) '(#\- #\+))
-             (letter? (string-ref s (fx+ i 1))) (fx= (word-end s i end) (fx+ i 2)))
-        (let* ([next (fx+ i 2)] [p (blanks s next end)]
-               [z (case (string-ref s (fx+ i 1))
-                    [(#\n) (if (and (fx< p end) (digit? (string-ref s p))) (digits s p end) next)]
-                    [(#\l) (cond [(and (at? s p end #\") (find-char s (fx+ p 1) end #\"))
-                                  => (lambda (j) (fx+ j 1))]
-                                 [else next])]
-                    [else next])])
-          (loop (blanks s z end) z))
-        last)))
+    (let* ([next (fx+ i 2)]
+           [z (cond [(or (prefix? s i end "-n") (prefix? s i end "+n"))
+                     (let ([p (blanks s next end)])
+                       (if (and (fx< p end) (digit? (string-ref s p))) (digits s p end) next))]
+                    [(or (prefix? s i end "-i") (prefix? s i end "-k") (prefix? s i end "-r")) next]
+                    [(prefix? s i end "-l")
+                     (let* ([p (blanks s next end)]
+                            [q (and (at? s p end #\") (find-char s (fx+ p 1) end #\"))])
+                       (and q (fx+ q 1)))]
+                    [else #f])])
+      (if z (loop (blanks s z end) z) last))))
 
 (define (block-parts s l kind)
   (let* ([start (line-first l)] [end (trim s start (line-end l))]
@@ -19,7 +19,7 @@
          [label (case kind [(src-block) 'language] [(export-block) 'backend] [(dynamic-block) 'name] [else #f])]
          [last (if label (word-end s first end) first)]
          [i (blanks s last end)]
-         [j (if (memq kind '(src-block example-block)) (switches-end s i end) i)])
+         [j (case kind [(src-block) (switches-end s i end)] [(example-block) end] [else i])])
     (list (between 'name a b) (and label (between label first last))
           (between 'switches i j) (between 'parameters (blanks s j end) end))))
 

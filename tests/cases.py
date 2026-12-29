@@ -252,3 +252,11 @@ c('fragment-arguments', 'see \\cmd*{arg}\n\nsee \\cmd{*a*\n*b*}\n\nsee \\cmd{a{b
 c('todo-unfinished', '* NEXT title\n#+TODO: NEXT |')
 C['pending-cr'] = '* TODO Check\r'
 c('link-and-definition-unicode', 'https://abc.com/🦊\n[fn:🐟] value')
+c('unicode-boundaries', 'see [fn:♥] [fn:🐟] [fn:☀] [fn:💜] [fn:✅] [fn:%]\nhttps://x/♥ https://x/🦊 https://x/☀ https://x/❤')
+c('unfinished-cell', '| x   \n| a  | b  ')
+c('example-switches', '#+begin_example org -n 2\n,* raw\n#+end_example')
+c('call-headers', '#+call: f[abc [def]](x=g(1),y=2)[:end ok]\ncall_f[abc [def]](arg(x))[end]')
+c('clock-repeat', 'CLOCK: [2026-12-29 Tue 8:10]--[2026-12-29 Tue 9:45] => 1:35\n* plan\nSCHEDULED: <2026-12-29 Tue 12:30-13:50 ++2w -3d>')
+c('radio-boundary', '<<<a>>> 中a文 あaい 한a글 กaก éaé 1a2')
+C['typing-list-indent'] = '- note\n  - inner\n    '
+C['typing-paragraph-indent'] = 'one\n    '

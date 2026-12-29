@@ -11,7 +11,7 @@
          [k (skip s key b (lambda (c) (not (memv c '(#\space #\tab #\: #\[)))))]
          [name (string-upcase (substring s key k))]
          [dual? (member name '("CAPTION" "RESULTS"))]
-         [close (and dual? (at? s k b #\[) (find-char s (fx+ k 1) b #\]))]
+         [close (and dual? (matching-close s k b #\[ #\]))]
          [ordinary? (and (not close) (at? s k b #\[))]
          [k (if ordinary? (skip s k b (lambda (c) (not (memv c '(#\space #\tab #\:))))) k)]
          [name (if ordinary? (string-upcase (substring s key k)) name)]
@@ -76,7 +76,7 @@
                     (line 'grid #f) (text)))]
        [(#\-) (if (and (prefix "-----") (fx= (skip s a b (lambda (c) (char=? c #\-))) (trim s a b)))
                   (line 'horizontal-rule #f) (text))]
-       [(#\[) (let ([j (and (fx= indent 0) (prefix "[fn:") (skip s (fx+ a 4) b label?))])
+       [(#\[) (let ([j (and (fx= indent 0) (prefix "[fn:") (skip s (fx+ a 4) b footnote-label?))])
                 (if (and j (fx> j (fx+ a 4)) (at? s j b #\])) (line 'footnote-definition j) (text)))]
        [(#\%) (if (and (fx= indent 0) (prefix "%%(")) (line 'diary-sexp #f) (text))]
        [(#\\) (cond [(and (prefix "\\begin{") (environment-name s (fx+ a 7) b))

@@ -112,3 +112,75 @@
     (check-equal? '(#f "DEADLINE:") (parts s plan '(scheduled deadline)))
     (check-equal? 1 (vector-length (org-children plan)))
     (check-equal? '("2024-01-02") (parts s (first plan 'timestamp) '(date)))))
+
+(test "raw bounds distinguish the section, its paragraph and the following heading"
+  (let* ([tree (org-parse "* A\nx\n\n* B\n\n")]
+         [a (first tree 'headline)] [b (vector-ref (org-children tree) 1)]
+         [section (first a 'section)] [p (first a 'paragraph)])
+    (check-equal? '(0 4 4 7) (map org-start (list a section p b)))
+    (check-equal? '(7 7 6 12) (map org-end (list a section p b))))
+  (let* ([tree (org-parse "x\n\n")] [section (first tree 'section)])
+    (check-equal? 3 (org-end section))
+    (check-equal? 2 (org-end (first section 'paragraph)))))
+
+(test "clock dates are nodes, not only the duration"
+  (let* ([s "CLOCK: [2025-03-04 Tue 8:30]--[2025-03-04 Tue 10:00] => 1:30\n"]
+         [clock (first (org-parse s) 'clock)] [stamp (first clock 'timestamp)])
+    (check-equal? '("1:30") (parts s clock '(duration)))
+    (check-equal? "[2025-03-04 Tue 8:30]--[2025-03-04 Tue 10:00]" (extract s stamp))))
+
+(define (without-marks s tree)
+  (let ([hide (make-bytevector (string-length s) 0)])
+    (let visit ([n tree])
+      (vector-for-each
+        (lambda (r)
+          (do ([i (org-start r) (+ i 1)]) ((= i (org-end r)))
+            (check-equal? 0 (bytevector-u8-ref hide i))
+            (bytevector-u8-set! hide i 1))) (org-markup n))
+      (vector-for-each visit (org-children n)))
+    (call-with-string-output-port
+      (lambda (p)
+        (do ([i 0 (+ i 1)]) ((= i (string-length s)))
+          (when (= 0 (bytevector-u8-ref hide i)) (write-char (string-ref s i) p)))))))
+
+(test "markup runs are sufficient to hide punctuation"
+  (let* ([s "* [#B] Heading :trip:work:\n"] [tree (org-parse s)])
+    (check-equal? '("*" "[#" "]" ":" ":" ":") (marks s (first tree 'headline)))
+    (check-equal? " B Heading tripwork\n" (without-marks s tree)))
+  (let* ([s "#+begin_src org\n,* raw\n  ,#+end_src\n,,* saved\n,other\n#+end_src"] [tree (org-parse s)])
+    (check-equal? '("#+begin_src org\n" "," "," "," "#+end_src") (marks s (first tree 'src-block)))
+    (check-equal? "* raw\n  #+end_src\n,* saved\n,other\n" (without-marks s tree))
+    (check-equal? '(",* raw\n  ,#+end_src\n,,* saved\n,other\n") (parts s (first tree 'src-block) '(body))))
+  (let* ([s "+---+\n| x |\n+---+"] [tree (org-parse s)])
+    (check-equal? '("+---+" "|" "|" "+---+") (marks s (first tree 'table)))
+    (check-equal? "\n x \n" (without-marks s tree)))
+  (let ([s "[cite:cf.;@john;@lee]"])
+    (check-equal? "cf.johnlee" (without-marks s (org-parse s))))
+  (let ([s "<<<*Fast* train>>>\nThe *Fast* train is here."])
+    (check-equal? "Fast train\nThe Fast train is here." (without-marks s (org-parse s)))))
+
+(test "caption options balance before the table"
+  (let* ([s "#+caption[short [v2]]: *x*\n| y |"] [tree (org-parse s)]
+         [table (first tree 'table)] [keyword (first table 'keyword)])
+    (check-equal? 0 (org-start table))
+    (check-equal? '("short [v2]" "*x*") (parts s keyword '(option value)))
+    (check-equal? "*x*" (extract s (first keyword 'bold)))))
+
+(test "the last occurrence sets the date without dropping earlier markup"
+  (let* ([s "* h\nDEADLINE: <2026-12-29> DEADLINE: <2026-12-30>"] [p (first (org-parse s) 'planning)])
+    (check-equal? 2 (vector-length (org-children p)))
+    (check-equal? '("DEADLINE:" "DEADLINE:") (marks s p))
+    (check (eq? (vector-ref (org-children p) 1) (org-property p 'deadline)))))
+
+(test "link type matching allocates linearly as text and registration both double"
+  (define (allocation n)
+    (let* ([s (call-with-string-output-port
+                (lambda (out)
+                  (do ([k 0 (+ k 1)]) ((= k n)) (put-string out "a-"))
+                  (put-string out ":abc")))]
+           [types (list (make-string (* n 2) #\x))] [before (statistics)]
+           [tree (org-parse s '() types)] [bytes (sstats-bytes (sstats-difference (statistics) before))])
+      (check-equal? #f (first tree 'link))
+      bytes))
+  (let* ([small (allocation 1000)] [large (allocation 2000)])
+    (check (< large (* 3 small)))))

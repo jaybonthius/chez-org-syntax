@@ -8,7 +8,7 @@ import tempfile
 import urllib.request
 from cases import C
 
-INLINE = set('''bold italic underline strike-through verbatim code link timestamp
+INLINE = set('''table-cell bold italic underline strike-through verbatim code link timestamp
  footnote-reference subscript superscript entity latex-fragment macro target
  radio-target statistics-cookie line-break inline-src-block inline-babel-call
  export-snippet citation citation-reference'''.split())
@@ -30,6 +30,28 @@ def generate():
         yield f'plain-{i}', f'https://here/path{end} end\n'
 
 
+def combinations():
+    objects = ['*abc*', '/abc/', '_abc_', '+abc+', '=abc=', '~abc~', '[[a][b]]', 'https://abc',
+               '<https:abc>', '<2027-01-01>', '[fn:a]', '[fn::text]', 'x_{a}', 'x^2', '\\alpha',
+               '$z$', '{{{m}}}', '<<abc>>', '<<<abc>>>', '[1/2]', '\\\\', 'src_c{x}',
+               'call_f(x)', '@@html:ok@@', '[cite:@abc]', 'beacon']
+    contexts = ['p %s', '* h %s', '- tag %s :: x', '| a %s |', '#+caption: a %s\ntext',
+                '#+caption[a %s]: long\ntext', '#+begin_verse\na %s\n#+end_verse',
+                '[[a][b %s]]', 'a [fn::b %s]', 'a [cite:see %s;@abc]', 'a [cite:@abc; see %s]',
+                'a [cite:see %s @abc]', 'a [cite:@abc see %s]', '<<<a %s>>>', 'a *b %s*',
+                'a /b %s/', 'a +b %s+', 'a _b %s_', 'a ~b %s~', 'a =b %s=', 'x_{b %s}', 'x^{b %s}']
+    for i, context in enumerate(contexts):
+        for j, obj in enumerate(objects):
+            for k, inner in enumerate(('%s', '*inner %s*', 'x_{inner %s}')):
+                text = context % (inner % obj)
+                if obj == 'beacon':
+                    text += '\n\n<<<beacon>>>'
+                yield f'context-{i}-{j}-{k}', text + '\n'
+    for ch in range(33, 127):
+        if not chr(ch).isalnum():
+            yield f'cite-key-{ch}', f'x [cite:@one{chr(ch)}two]\n'
+
+
 def fetch(directory):
     for line in Path('tests/corpus.txt').read_text().splitlines():
         name, path, expected = line.split()
@@ -45,34 +67,36 @@ def fetch(directory):
 def groups(paths):
     yield 'cases', C
     yield 'generated', dict(generate())
+    yield 'contexts', dict(combinations())
+    yield 'registered', {name: f'{name}:abc <{name}:abc> [[{name}:abc]]\n' for name in ('x_y', '2go')}
     text = C['y-mixed'] + C['n-bracket'] + C['x-frag'] + C['d-unclosed']
     yield 'prefixes', {f'prefix-{i}': text[:i] for i in range(len(text)+1)}
     if paths:
         yield 'public', {f'{i}-{p.stem}': p.read_bytes().decode() for i, p in enumerate(paths)}
 
 
-def reference(data, lisp, base):
+def reference(data, lisp, base, types=()):
     src, out = base/'input', base/'output'
     src.mkdir(exist_ok=True)
     out.mkdir(exist_ok=True)
     for name, text in data.items():
         (src/(name+'.org')).write_bytes(text.encode())
-    subprocess.run(['emacs', '-Q', '--batch', '-L', lisp, '-l', 'tests/reference.el', src, out], check=True)
+    subprocess.run(['emacs', '-Q', '--batch', '-L', lisp, '-l', 'tests/reference.el', src, out, *types], check=True)
     return {name: json.loads((out/name).read_text()) for name in data}
 
 
 def normalized(text, rows):
-    positions = [i for i in range(len(text)) if not text.startswith('\r\n', i)] + [len(text)]
+    positions = [i for i in range(len(text)) if not (i and text[i-1:i+1] == '\r\n')] + [len(text)]
+    def original(row):
+        kind, a, b, *rest = row
+        return [kind, positions[a], positions[b], *rest]
+
     result = []
-    for kind, a, b, *parts in rows:
-        a, b = positions[a], positions[b]
-        if kind == 'table-cell' and text[b-1:b] == '|':
-            b -= 1
-        while b > a and text[b-1] in ' \t\r\n':
-            b -= 1
-        while a < b and text[a] in ' \t\r\n':
-            a += 1
-        result.append([kind, a, b, *parts])
+    for row in rows:
+        kind, a, b, parent, *parts = original(row)
+        if kind in ('planning', 'clock'):
+            parts = [original(x) if isinstance(x, list) else x for x in parts]
+        result.append([kind, a, b, original(parent), *parts])
     return sorted(result, key=lambda r: (r[1], r[2], r[0]))
 
 
@@ -81,6 +105,9 @@ def datum(x):
         return '('+' '.join(map(datum, x))+')'
     if x is None:
         return '#f'
+    if isinstance(x, str) and any(ord(c) < 32 and c not in '\n\t\r' for c in x):
+        return '"' + ''.join(f'\\x{ord(c):x};' if ord(c) < 32 else json.dumps(c, ensure_ascii=False)[1:-1]
+                             for c in x) + '"'
     return json.dumps(x, ensure_ascii=False)
 
 
@@ -91,7 +118,8 @@ def main(scheme, dirs, obj, lisp, *files):
         for group, data in groups(paths):
             base = Path(tmp)/group
             base.mkdir()
-            ref = reference(data, lisp, base)
+            types = list(data) if group == 'registered' else []
+            ref = reference(data, lisp, base, types)
             answers = {n: normalized(t, ref[n]) for n, t in data.items()}
             if group == 'cases':
                 golden = ''.join(datum([n, t, answers[n]])+'\n' for n, t in data.items())
@@ -99,7 +127,7 @@ def main(scheme, dirs, obj, lisp, *files):
                     raise ValueError('checked-in answers differ from Org')
             with (base/'input.ss').open('w') as f:
                 for n, t in data.items():
-                    print(datum([n, t]), file=f)
+                    print(datum([n, t, types]), file=f)
             result = subprocess.run([scheme, '--libdirs', dirs, '--program', './'+obj+'/tests/dump.so', base/'input.ss'],
                                     stdout=subprocess.PIPE, text=True, check=True)
             scores = [[0,0,0], [0,0,0]]

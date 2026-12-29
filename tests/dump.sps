@@ -27,7 +27,7 @@
     (let loop ()
       (let ([entry (read p)])
         (unless (eof-object? entry)
-          (let* ([s (cadr entry)] [tree (org-parse s)])
+          (let* ([s (cadr entry)] [tree (org-parse s '("TODO" "DONE") (caddr entry))])
             (check-ranges s tree)
             (json (rows s tree)) (newline))
           (loop))))))

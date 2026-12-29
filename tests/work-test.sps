@@ -170,3 +170,22 @@
     (check-equal? 0 (count-kind tree 'macro))
     (check-equal? 0 (count-kind tree 'inline-babel-call))
     (check-equal? n (count-kind tree 'bold))))
+
+(define (todo-words n)
+  (apply string-append (map (lambda (i) (format "W~a " i)) (iota n))))
+
+(define (check-last-word tree name type)
+  (check-equal? name (vector-ref (org-property tree 'done-words) 0))
+  (check-equal? type (org-property (vector-ref (org-children tree) (- (vector-length (org-children tree)) 1)) 'todo-type)))
+
+(doubling "a long TODO sequence with a bar" 1000
+  (lambda (n) (string-append "#+TODO: " (todo-words n) "| DEFER\n* W0 title\n")) ordinary
+  (lambda (n s tree)
+    (check-equal? (+ n 1) (vector-length (org-property tree 'todo-words)))
+    (check-last-word tree "DEFER" 'todo)))
+
+(doubling "a long TODO sequence without a bar" 1000
+  (lambda (n) (string-append "#+SEQ_TODO: " (todo-words n) "\n* W" (number->string (- n 1)) " title\n")) ordinary
+  (lambda (n s tree)
+    (check-equal? n (vector-length (org-property tree 'todo-words)))
+    (check-last-word tree (format "W~a" (- n 1)) 'done)))

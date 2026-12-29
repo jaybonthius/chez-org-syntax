@@ -36,6 +36,10 @@
   (define abbreviations (string-table))
   (define all '())
   (define done '())
+  ;; At optimize-level 2, for-all measures the whole list before it looks at
+  ;; the first element, which is quadratic when asked at every word.
+  (define (only-bars? xs)
+    (or (null? xs) (and (string=? (car xs) "|") (only-bars? (cdr xs)))))
   (define (sequence! xs)
     (let loop ([xs xs] [finished? #f])
       (unless (null? xs)
@@ -45,7 +49,7 @@
                [name (string->immutable-string (if suffix (substring x 0 suffix) x))])
           (cond [(string=? x "|") (loop (cdr xs) #t)]
                 [else
-                 (let ([done? (or finished? (for-all (lambda (x) (string=? x "|")) (cdr xs)))])
+                 (let ([done? (or finished? (only-bars? (cdr xs)))])
                    (unless (string=? name "")
                      (set! all (cons name all))
                      (when done? (set! done (cons name done)))

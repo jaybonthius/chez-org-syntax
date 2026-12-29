@@ -260,3 +260,10 @@ c('clock-repeat', 'CLOCK: [2026-12-29 Tue 8:10]--[2026-12-29 Tue 9:45] => 1:35\n
 c('radio-boundary', '<<<a>>> 中a文 あaい 한a글 กaก éaé 1a2')
 C['typing-list-indent'] = '- note\n  - inner\n    '
 C['typing-paragraph-indent'] = 'one\n    '
+c('citation-padding', '[cite:  @a  ] [cite:@a;  @b  ] [cite:  see; @a; end  ]')
+c('nested-citations', '[cite:@a *[cite:@a *[cite:@a *x*]*]*]')
+c('table-formula-space', '| a |\n#+TBLFM:\n\n| b |\n#+TBLFM:\t$1=$2\n\n| c |\n#+tblfm:$1=$2\n\n| d |\n#+TBLFM: $1=$2')
+C['incomplete-call'] = '#+call: pipe(x=add(1,2)'
+C['incomplete-header'] = '#+call: f[args'
+c('square-fragments', r'\cmd[a{b}c]{*x*} \cmd{a[b]c} \cmd[x}y]')
+c('crlf-fields', 'x ~one\r\ntwo~ and =one\r\ntwo= then \\(a\r\nb\\)\r\n')

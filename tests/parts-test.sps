@@ -184,3 +184,16 @@
       bytes))
   (let* ([small (allocation 1000)] [large (allocation 2000)])
     (check (< large (* 3 small)))))
+
+(test "multiline fields keep original CRLF offsets and source text"
+  (let* ([s "x ~one\r\ntwo~ =three\r\nfour= \\(five\r\nsix\\)"] [tree (org-parse s)]
+         [code (first tree 'code)])
+    (check-equal? '(2 12) (list (org-start code) (org-end code)))
+    (check-equal? '("one\r\ntwo") (parts s code '(value)))
+    (check-equal? '("three\r\nfour") (parts s (first tree 'verbatim) '(value)))
+    (check-equal? "\\(five\r\nsix\\)" (extract s (first tree 'latex-fragment)))))
+
+(test "a reference excludes outer padding but owns the spaces after a separator"
+  (let* ([s "[cite:  @a;  @b  ]"] [c (first (org-parse s) 'citation)])
+    (check-equal? '("@a;" "  @b")
+      (map (lambda (r) (extract s r)) (vector->list (org-children c))))))

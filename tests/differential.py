@@ -70,14 +70,21 @@ def groups(paths):
     yield 'generated', dict(generate())
     yield 'contexts', dict(combinations())
     yield 'registered', {name: f'{name}:abc <{name}:abc> [[{name}:abc]]\n' for name in ('x_y', '2go')}
-    text = C['y-mixed'] + C['n-bracket'] + C['x-frag'] + C['d-unclosed']
-    yield 'prefixes', {f'prefix-{i}': text[:i] for i in range(len(text)+1)}
-    typing = ['* NEXT title\n#+TODO: NEXT | DONE\n* DONE first\n',
-              '#+caption[small [v2]]: With *emphasis*\n| a |\n#+begin_src sh -n5 -k :x 2\n,* foo\n#+end_src\n',
-              '<<<*Fast* train>>>\nThe *Fast* train is here.\n[cite:cf.;@john;@lee; end]\n',
-              '* TODO Check\r\nDEADLINE: <2026-12-29 Tue 12:45-13:45>\r\n- [X] 🐟\r\n',
-              '- outer\n  - inner\n    #+begin_quote\n    *bold*\n    #+end_quote\n- next\n']
-    yield 'typing', {f'typed-{i}-{k}': text[:k] for i, text in enumerate(typing) for k in range(len(text)+1)}
+    documents = [C['y-mixed'] + C['n-bracket'] + C['x-frag'] + C['d-unclosed'],
+                 '* NEXT title\n#+TODO: NEXT | DONE\n* DONE first\n',
+                 '#+caption[small [v2]]: With *emphasis*\n| a |\n#+begin_src sh -n5 -k :x 2\n,* foo\n#+end_src\n',
+                 '<<<*Fast* train>>>\nThe *Fast* train is here.\n[cite:cf.;@john;@lee; end]\n',
+                 '* TODO Check\r\nDEADLINE: <2026-12-29 Tue 12:45-13:45>\r\n- [X] 🐟\r\n',
+                 '- outer\n  - inner\n    #+begin_quote\n    *bold*\n    #+end_quote\n- next\n',
+                 '* WAIT work\n#+SEQ_TODO: WAIT(w) NEXT(n) | FINISHED(f)\n** FINISHED child\n',
+                 '#+caption[see [1/2]]: *Totals*\n| a | b |\n#+TBLFM: $1=$2\n\n#+begin_src sh +n3 -r :x 1\nls\n#+end_src\n',
+                 '<<<*Blue* lake>>>\n*Blue* lake [cite:  @a;  @b  ] [cite:@c *[cite:@d *x*]*]\n',
+                 'x ~one\r\ntwo~ then =one\r\ntwo= and \\(a\r\nb\\)\r\n',
+                 '- one\n  - two\n    #+begin_quote\n    [[x][read]]\n    #+end_quote\n- three\n',
+                 '#+call: pipe(x=add(1,2))[:cache yes]\n',
+                 '#+call: f[args](x=nest(a,b))[:results value]\n']
+    yield 'prefixes', {f'typed-{i}-{k}': text[:k] for i, text in enumerate(documents) for k in range(len(text)+1)}
+    yield 'deletions', {f'cut-{i}-{k}': text[:k]+text[k+1:] for i, text in enumerate(documents) for k in range(len(text))}
     if paths:
         yield 'public', {f'{i}-{p.stem}': p.read_bytes().decode() for i, p in enumerate(paths)}
 

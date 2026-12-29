@@ -98,7 +98,9 @@
                  (set! starts (cdr starts)) (drop)))
              (and (pair? starts) (fx= (car starts) i)))
            (let* ([start (fx+ colon 1)] [z (plain-end s start end)])
-             (and (fx> z (fx+ start 1)) (link-node s settings 'plain i z i z #f '()))))))
+             ;; All remaining spellings at this colon have the same path.
+             (cond [(fx> z (fx+ start 1)) (link-node s settings 'plain i z i z #f '())]
+                   [else (set! starts '()) #f])))))
   (define (target i end)
     (and (at? s (fx+ i 1) end #\<)
          (let* ([radio? (at? s (fx+ i 2) end #\<)] [n (if radio? 3 2)]
@@ -130,12 +132,16 @@
       (node 'citation-reference a end (append prefix suffix)
         (list (make-range 'prefix at start) (between 'separator b end))
         (list (make-range 'key start z) (between 'prefix a at) (between 'suffix z b)))))
-  (define (citation-body i style a z)
+  (define (citation-body i style open close)
+    (define a (skip s open close space?))
+    (define z (let trim ([j close])
+                (if (and (fx> j a) (space? (string-ref s (fx- j 1)))) (trim (fx- j 1)) j)))
     ;; A semicolon need not introduce a reference. In @a;see;@b the
     ;; intervening "see;" belongs to the second reference.
     (let loop ([j a] [previous #f] [prefix #f] [children '()])
       (let* ([at (next 'citation-key j key-start?)]
-             [b (or (find-char s j z #\;) z)] [end (if (fx= b z) z (fx+ b 1))])
+             [b (fxmin z (next 'semicolon j (lambda (k) (char=? (string-ref s k) #\;))))]
+             [end (if (fx= b z) z (fx+ b 1))])
         (cond
           [(fx< at b)
            (let* ([prefix (or prefix (and (not previous) (fx> j a) (fx- j 1)))]
@@ -144,9 +150,9 @@
              (loop end end prefix (cons ref children)))]
           [(fx< b z) (loop end previous prefix children)]
           [previous
-           (node 'citation i (fx+ z 1) (append (reverse children) (scan j z 'citation))
-             (list (make-range 'open i a) (and prefix (make-range 'separator prefix (fx+ prefix 1)))
-                   (make-range 'close z (fx+ z 1)))
+           (node 'citation i (fx+ close 1) (append (reverse children) (scan j z 'citation))
+             (list (make-range 'open i open) (and prefix (make-range 'separator prefix (fx+ prefix 1)))
+                   (make-range 'close close (fx+ close 1)))
              (list style (and prefix (between 'prefix a prefix)) (between 'suffix j z)))]
           [else #f]))))
   (define (citation i end)
@@ -161,7 +167,10 @@
     (define dates? (not (memq mode '(target description))))
     (or (and radio link?
              (let ([j (hashtable-ref radio i #f)])
-               (and j (fx<= j end) (link-node s settings 'radio i j i j #f (objects s settings i j 'radio)))))
+               (and j (fx<= j end)
+                    (or (fx= i a) (not (radio-word? (string-ref s (fx- i 1)))))
+                    (or (fx= j end) (not (radio-word? (string-ref s j))))
+                    (link-node s settings 'radio i j i j #f (objects s settings i j 'radio)))))
         (case c
           [(#\* #\/ #\+ #\= #\~) (emphasis i a end c)]
           [(#\_) (or (emphasis i a end c) (script i a end c))]

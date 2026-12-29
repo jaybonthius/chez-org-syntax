@@ -267,3 +267,9 @@ C['incomplete-call'] = '#+call: pipe(x=add(1,2)'
 C['incomplete-header'] = '#+call: f[args'
 c('square-fragments', r'\cmd[a{b}c]{*x*} \cmd{a[b]c} \cmd[x}y]')
 c('crlf-fields', 'x ~one\r\ntwo~ and =one\r\ntwo= then \\(a\r\nb\\)\r\n')
+c('date-glued-weekday', '<2026-12-29Tue> <2026-12-29 Tue12:45-13:45> <2026-12-29 7:00 1:00-12:30>')
+c('citation-multiline-padding', '[cite:\n  @x ;  @y\n] [cite:\t@foo\t]')
+c('caption-recovery', '#+caption[see [1/2]: *title*\n| a |\n\n#+caption[see 1/2]]: *title*\n| b |')
+c('source-joined-switches', '#+begin_src sh -n5-k :x 2\n#+end_src')
+c('incomplete-fast-key', '* WAIT work\n* WAIT(w unfinished\n#+SEQ_TODO: WAIT(w NEXT(n) | DONE')
+c('radio-outer-boundary', '<<<*Fast* train>>> The*Fast* train, *Fast* train!')

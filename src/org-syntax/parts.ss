@@ -10,7 +10,9 @@
                             [q (and (at? s p end #\") (find-char s (fx+ p 1) end #\"))])
                        (and q (fx+ q 1)))]
                     [else #f])])
-      (if z (loop (blanks s z end) z) last))))
+      (cond [(not z) last]
+            [(and (fx< z end) (blank? (string-ref s z))) (loop (blanks s z end) z)]
+            [else z]))))
 
 (define (block-parts s l kind)
   (let* ([start (line-first l)] [end (trim s start (line-end l))]

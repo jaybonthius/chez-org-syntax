@@ -48,3 +48,10 @@
       (measure-with "link type" (string-append (repeat n "a-") ":abc") 1
         (lambda (s) (org-parse s '() types)))))
   '(1000 2000 4000 8000))
+
+(for-each
+  (lambda (n)
+    (let ([s (string-append (repeat n "[cite:@a *") "x" (repeat n "*]"))])
+      (measure "nested citations" s 1)
+      (assert (= (+ (* 3 n) 3) (vector-length (org-path-at (org-parse s) (* 10 n)))))))
+  '(1000 2000 4000 8000))

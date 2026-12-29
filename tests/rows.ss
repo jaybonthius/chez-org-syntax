@@ -12,7 +12,16 @@
       '(#f #f #f)))
 
 (define (parts text node)
-  (define (slice p) (substring text (org-start p) (org-end p)))
+  ;; The reference buffer uses LF. Only field values, never offsets, use
+  ;; its newline convention.
+  (define (slice p)
+    (let ([start (org-start p)] [end (org-end p)])
+      (call-with-string-output-port
+        (lambda (out)
+          (do ([i start (+ i 1)]) ((= i end))
+            (unless (and (char=? (string-ref text i) #\return) (< (+ i 1) end)
+                         (char=? (string-ref text (+ i 1)) #\newline))
+              (put-char out (string-ref text i))))))))
   (define (part key) (let ([p (org-part node key)]) (and p (slice p))))
   (define (all key)
     (map slice (filter (lambda (p) (eq? (org-kind p) key)) (vector->list (org-parts node)))))

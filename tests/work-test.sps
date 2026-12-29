@@ -140,3 +140,33 @@
   (lambda (n) "一:abc")
   (lambda (n) (map (lambda (i) (string (integer->char (+ #x4e00 i)))) (iota n)))
   (lambda (n s tree) (check-equal? 1 (count-kind tree 'link))))
+
+(doubling "successive footnote definitions" 500
+  (lambda (n) (repeat n "[fn:a] text [fn::inner]\n")) ordinary
+  (lambda (n s tree)
+    (check-equal? n (count-kind tree 'footnote-definition))
+    (check-equal? n (count-kind tree 'footnote-reference))))
+
+(doubling "nested headings" 300
+  (lambda (n)
+    (call-with-string-output-port
+      (lambda (out)
+        (do ([i 1 (+ i 1)]) ((> i n))
+          (put-string out (make-string i #\*)) (put-string out " x\n"))))) ordinary
+  (lambda (n s tree)
+    (check-equal? n (count-kind tree 'headline))
+    (check-equal? (+ 1 n) (path-length tree (- (string-length s) 2)))))
+
+(doubling "unmatched openers cannot swallow later headings" 1000
+  (lambda (n) (string-append (repeat n "#+begin_src x\n:drawer:\n\\begin{a}\n") "* end\n")) ordinary
+  (lambda (n s tree)
+    (check-equal? 1 (count-kind tree 'headline))
+    (check-equal? 1 (count-kind tree 'paragraph))
+    (check-equal? n (count-kind tree 'latex-fragment))))
+
+(doubling "unclosed macros and inline calls" 1000
+  (lambda (n) (repeat n "{{{m( call_f( src_c{ *x* ")) ordinary
+  (lambda (n s tree)
+    (check-equal? 0 (count-kind tree 'macro))
+    (check-equal? 0 (count-kind tree 'inline-babel-call))
+    (check-equal? n (count-kind tree 'bold))))

@@ -9,22 +9,22 @@
 
 (define-record-type type-branch
   (sealed #t)
-  (fields (mutable terminal?) (mutable edges)))
+  (fields (mutable terminal?) edges))
 
 ;; A single colon can have a candidate before every hyphen. Testing those
 ;; starts separately would lowercase and copy a quadratic number of characters.
 (define (type-index names)
-  (let ([root (make-type-branch #f '())])
+  (let ([root (make-type-branch #f (make-eqv-hashtable 1))])
     (for-each
       (lambda (name)
         (let loop ([i (fx- (string-length name) 1)] [branch root])
           (if (fx< i 0)
               (type-branch-terminal?-set! branch #t)
               (let* ([c (char-downcase (string-ref name i))]
-                     [edge (assv c (type-branch-edges branch))]
-                     [child (if edge (cdr edge) (make-type-branch #f '()))])
-                (unless edge
-                  (type-branch-edges-set! branch (cons (cons c child) (type-branch-edges branch))))
+                     [edges (type-branch-edges branch)]
+                     [child (or (hashtable-ref edges c #f)
+                                (let ([child (make-type-branch #f (make-eqv-hashtable 1))])
+                                  (hashtable-set! edges c child) child))])
                 (loop (fx- i 1) child))))) names)
     root))
 
@@ -39,7 +39,9 @@
   (define (sequence! xs)
     (let loop ([xs xs] [finished? #f])
       (unless (null? xs)
-        (let* ([x (car xs)] [end (string-length x)] [suffix (find-char x 0 end #\()]
+        (let* ([x (car xs)] [end (string-length x)]
+               [suffix (and (fx> end 0) (char=? (string-ref x (fx- end 1)) #\))
+                            (find-char x 0 end #\())]
                [name (string->immutable-string (if suffix (substring x 0 suffix) x))])
           (cond [(string=? x "|") (loop (cdr xs) #t)]
                 [else

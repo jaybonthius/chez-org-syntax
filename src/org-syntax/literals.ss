@@ -50,7 +50,7 @@
       (and (fx< i end)
            (let ([c (string-ref s i)])
              (cond [(char=? c close) i]
-                   [(or (char=? c open) (memv c '(#\return #\newline))) #f]
+                   [(or (char=? c open) (memv c '(#\{ #\} #\return #\newline))) #f]
                    [else (loop (fx+ i 1))]))))))
 
 (define (backslash-object s i a end search breaks?)
@@ -82,13 +82,13 @@
                              [else (literal 'latex-fragment i p j p (cons name (reverse parts)))]))))))]))))
 
 (define (call-parts s a b)
-  (let* ([end (skip s a b (lambda (c) (and (not (space? c)) (not (memv c '(#\[ #\())))))]
+  (let* ([end (skip s a b (lambda (c) (and (not (space? c)) (not (memv c '(#\[ #\] #\( #\)))))))]
          [header (matching-close s end b #\[ #\])]
          [open (if header (fx+ header 1) end)]
          [close (matching-close s open b #\( #\))])
     (list (between 'name a end) (and header (make-range 'inside-header (fx+ end 1) header))
           (and close (make-range 'arguments (fx+ open 1) close))
-          (and close (between 'end-header (blanks s (fx+ close 1) b) b)))))
+          (between 'end-header (blanks s (if close (fx+ close 1) open) b) b))))
 
 (define (inline-source s i end balanced next)
   (let* ([source? (prefix? s i end "src_")]

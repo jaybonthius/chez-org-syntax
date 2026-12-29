@@ -11,7 +11,9 @@
          [k (skip s key b (lambda (c) (not (memv c '(#\space #\tab #\: #\[)))))]
          [name (string-upcase (substring s key k))]
          [dual? (member name '("CAPTION" "RESULTS"))]
-         [close (and dual? (matching-close s k b #\[ #\]))]
+         [close (and dual? (at? s k b #\[)
+                     (let back ([p (fx- b 2)])
+                       (and (fx> p k) (if (prefix? s p b "]:") p (back (fx- p 1))))))]
          [ordinary? (and (not close) (at? s k b #\[))]
          [k (if ordinary? (skip s k b (lambda (c) (not (memv c '(#\space #\tab #\:))))) k)]
          [name (if ordinary? (string-upcase (substring s key k)) name)]

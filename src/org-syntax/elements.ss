@@ -125,7 +125,8 @@
     (define (table i end floor)
       (let* ([j (run i end (lambda (k) (and (eq? (kind k) 'row) (fx> (indent k) floor))))]
              [k (run j end (lambda (k) (and (eq? (kind k) 'keyword) (fx> (indent k) floor)
-                                            (string=? (keyword-name (data k)) "TBLFM"))))])
+                                            (string=? (keyword-name (data k)) "TBLFM")
+                                            (at? s (fx+ (keyword-key-end (data k)) 1) (line-end (line k)) #\space))))])
         (values (node 'table (bol i) (bol k)
                   (let rows ([l i]) (if (fx= l j) '() (cons (row l) (rows (fx+ l 1)))))
                   (list (between 'formula (bol j) (bol k)))

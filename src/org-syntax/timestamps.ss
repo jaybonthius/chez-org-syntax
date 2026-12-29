@@ -50,7 +50,7 @@
                 [time (and (pair? times) (car times))]
                 [hour (and time (range-start time))] [minute (and time (fx- (range-end time) 2))]
                 [next (fx+ b 4)]
-                [close (and (not diary?) (prefix? s (fx+ b 1) end (if active? "--<" "--["))
+                [close (and (not diary?) (or (prefix? s (fx+ b 1) end "--<") (prefix? s (fx+ b 1) end "--["))
                             (date-at? s next end) (stamp-close s next end))]
                 [range? (or close (and time (pair? (cdr times))))]
                 [type (cond [diary? 'diary] [active? (if range? 'active-range 'active)]
@@ -70,14 +70,33 @@
   (let loop ([i a] [parts '()] [dates '()] [marks '()])
     (cond
       [(fx>= i b) (node kind start end (reverse dates) (reverse marks) (reverse parts))]
-      [(and (memv (string-ref s i) '(#\< #\[)) (timestamp s i b))
-       => (lambda (stamp) (loop (range-end stamp) parts (cons stamp dates) marks))]
       [(prefix? s i b "=>")
        (loop b (cons (between 'duration (blanks s (fx+ i 2) b) (trim s (fx+ i 2) b)) parts)
          dates (cons (make-range 'separator i (fx+ i 2)) marks))]
       [else
-       (let* ([j (word-end s i b)] [key (case (substring s i j)
-                                          [("DEADLINE:") 'deadline] [("SCHEDULED:") 'scheduled]
-                                          [("CLOSED:") 'closed] [("CLOCK:") 'clock] [else #f])]
-              [part (and key (make-range key i j))])
-         (loop (blanks s j b) (cons part parts) dates (cons part marks)))])))
+       (let* ([colon (skip s i b letter?)]
+              [key (and (at? s colon b #\:)
+                        (if (eq? kind 'clock) 'clock
+                            (case (substring s i colon)
+                              [("DEADLINE") 'deadline] [("SCHEDULED") 'scheduled]
+                              [("CLOSED") 'closed] [else #f])))]
+              [j (if key (fx+ colon 1) (word-end s i b))]
+              [part (and key (make-range key i j))]
+              [next (blanks s j b)]
+              [date (and key (fx< next b) (memv (string-ref s next) '(#\< #\[)) (timestamp s next b))])
+         (loop (if date (blanks s (range-end date) b) next) (cons part parts)
+           (if date (cons date dates) dates) (cons part marks)))])))
+
+(define (clock? s start end)
+  (define (duration? a)
+    (let* ([i (blanks s (fx+ a 2) end)] [j (digits s i end)])
+      (and (prefix? s a end "=>") (fx> j i) (at? s j end #\:)
+           (fx= (fx+ j 3) end) (fx= (digits s (fx+ j 1) end) end))))
+  (define (date-end i)
+    (and (at? s i end #\[) (date-at? s (fx+ i 1) end) (find-char s (fx+ i 11) end #\])))
+  (or (duration? start)
+      (let ([j (date-end start)])
+        (and j (or (fx= (fx+ j 1) end)
+                   (and (prefix? s (fx+ j 1) end "--[")
+                        (let ([k (date-end (fx+ j 3))])
+                          (and k (duration? (blanks s (fx+ k 1) end))))))))))

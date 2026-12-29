@@ -59,13 +59,13 @@
               (and z (literal 'latex-fragment i (fx+ z 2) (fx+ j 1) z '())))]
            [(#\_) (and (at? s (fx+ j 1) end #\space)
                        (let ([k (skip s (fx+ j 1) end (lambda (c) (char=? c #\space)))])
-                         (literal 'entity i k j k (list (make-range 'name j k)))))]
+                         (and (fx<= (fx- k j) 21) (literal 'entity i k j k (list (make-range 'name j k))))))]
            [else
             (let ([k (skip s j end letter?)])
               (and (fx> k j)
-                   (let ([name (make-range 'name j k)])
-                     (if (entity? (slice s name))
-                         (literal 'entity i (if (prefix? s k end "{}") (fx+ k 2) k) j k (list name))
+                   (let* ([z (entity-end s j k end)] [name (make-range 'name j (or z k))])
+                     (if z
+                         (literal 'entity i (if (prefix? s z end "{}") (fx+ z 2) z) j z (list name))
                          (let args ([p k] [parts '()])
                            (cond
                              [(and (fx< p end) (memv (string-ref s p) '(#\[ #\{)) (balanced p end))
@@ -80,10 +80,12 @@
           (and close (make-range 'arguments (fx+ open 1) close))
           (and close (between 'end-header (fx+ close 1) b)))))
 
-(define (inline-source s i end balanced)
+(define (inline-source s i end balanced next)
   (let* ([source? (prefix? s i end "src_")]
          [a (fx+ i (if source? 4 5))]
-         [b (skip s a end (lambda (c) (and (not (space? c)) (not (memv c '(#\[ #\] #\( #\) #\{ #\}))))))]
+         [b (next 'source a (lambda (j)
+                              (let ([c (string-ref s j)])
+                                (or (space? c) (memv c '(#\[ #\] #\( #\) #\{ #\}))))))]
          [head (and (at? s b end #\[) (balanced b end))]
          [open (if head (fx+ head 1) b)]
          [close (and (fx> b a) (at? s open end (if source? #\{ #\()) (balanced open end))])

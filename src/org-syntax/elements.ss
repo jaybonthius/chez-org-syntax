@@ -15,6 +15,9 @@
     (case (kind i)
       [(text) (and (fx= (fx- (line-end (line i)) (bol i)) 1) (at? s (bol i) (line-end (line i)) #\*))]
       [(end-dynamic) (data i)]
+      [(keyword) (let ([key (data i)])
+                   (or (keyword-option key)
+                       (not (find-char s (line-first (line i)) (keyword-key-end key) #\[))))]
       [(end-drawer end-block planning) #f]
       [(drawer block latex-environment grid) (close i end)]
       [else #t]))
@@ -165,7 +168,11 @@
         [(block drawer latex-environment dynamic-block)
          (cond [(close i end) => (lambda (j) (values (container i j state) (fx+ j 1)))]
                [else (paragraph i (bol i) end floor)])]
-        [(keyword end-dynamic) (if (data i) (one (keyword-node i #f)) (paragraph i (bol i) end floor))]
+        [(keyword end-dynamic)
+         (let ([key (data i)])
+           (if (and key (or (not (keyword-option key))
+                            (fx>= (word-end s a b) (range-end (keyword-option key)))))
+               (one (keyword-node i #f)) (paragraph i (bol i) end floor)))]
         [(comment fixed-width)
          (let loop ([k i] [marks '()])
            (if (and (fx< k end) (eq? (kind k) (kind i)) (fx> (indent k) floor))
@@ -181,26 +188,30 @@
              (paragraph i (bol i) end floor))]
         [else (paragraph i (bol i) end floor)]))
     (define (elements start end floor state)
+      (define (orphaned i post acc)
+        (if (fx= i post) acc
+            (let-values ([(child j) (single i post floor #f)])
+              (orphaned j post (cons child acc)))))
+      (define (with-keywords i post host)
+        (let collect ([j i] [acc '()])
+          (if (fx= j post) (attach (reverse acc) host)
+              (collect (fx+ j 1) (cons (keyword-node j #t) acc)))))
       (let loop ([i start] [state state] [acc '()])
         (let ([k (if (fx< floor 0) (run i end blank-line?)
                      (if (and (fx< i end) (blank-line? i)) (fx+ i 1) i))])
           (if (or (fx>= k end) (blank-line? k) (fx<= (indent k) floor))
               (values (reverse acc) i)
-              (let* ([state (and (or (fx= i k) (eq? state 'file)) state)]
-                     [post (run k end (lambda (j) (and (affiliated? j) (fx> (indent j) floor))))]
-                     [attach? (and (fx< k post) (fx< post end) (fx> (indent post) floor)
-                                   (not (memq (kind post) '(comment clock blank))))]
-                     [keywords (let collect ([l k] [acc '()])
-                                 (if (fx= l post) (reverse acc)
-                                     (collect (fx+ l 1) (cons (keyword-node l attach?) acc))))])
-                (if (and (fx< k post) (not attach?))
-                    (loop post #f (append (reverse keywords) acc))
-                    (let-values ([(child j) (single post end floor (and (not attach?) state))])
+              (let* ([post (run k end (lambda (j) (and (affiliated? j) (fx> (indent j) floor))))]
+                     [state (and (fx= k post) (or (fx= i k) (eq? state 'file)) state)])
+                (if (or (fx>= post end) (fx<= (indent post) floor)
+                        (and (fx< k post) (memq (kind post) '(comment clock blank))))
+                    (loop post #f (orphaned k post acc))
+                    (let-values ([(child j) (single post end floor state)])
                       (loop j (case (range-kind child)
                                 [(planning) 'planned]
                                 [(comment) (and (eq? state 'file) 'file)]
                                 [else #f])
-                            (cons (attach keywords child) acc)))))))))
+                            (cons (if (fx= k post) child (with-keywords k post child)) acc)))))))))
     (define (body i end)
       (let-values ([(children next) (elements i end -1 #f)]) children))
     (define (section i end state)

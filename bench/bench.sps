@@ -32,7 +32,10 @@
 
 (for-each (lambda (run) (measure run (repeat 100000 run) 1)) '("*" "[[" "{{{"))
 (measure "nested emphasis" (string-append (make-string 10000 #\*) "x" (make-string 10000 #\*)) 1)
-(measure "nested list" (nested-list 10000) 1)
+(let ([s (nested-list 10000)])
+  (measure "nested list" s 1)
+  (let ([path (org-path-at (org-parse s) (- (string-length s) 2))])
+    (assert (= 10000 (length (filter (lambda (x) (eq? (org-kind x) 'item)) (vector->list path)))))))
 (measure "open blocks" (repeat 100000 "#+begin_src x\n") 1)
 (measure "open drawers" (repeat 100000 ":open:\n") 1)
 (measure "open environments" (repeat 100000 "\\begin{eq}\n") 1)

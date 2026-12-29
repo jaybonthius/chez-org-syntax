@@ -3,6 +3,8 @@
 (require 'json)
 (unless (equal (org-version) "9.8.7") (error "Need Org 9.8.7, got %s" (org-version)))
 (setq org-element-use-cache nil)
+;; An input may refer to a setup file on disk or on another machine.
+(advice-add 'org-file-contents :override (lambda (&rest _) nil))
 
 (defun reference-parts (node kind)
   (mapcar (lambda (key)

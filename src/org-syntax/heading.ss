@@ -27,7 +27,8 @@
   (let* ([a (line-start l)] [b (line-end l)] [level (line-data l)]
          [stars (make-range 'stars a (fx+ a level))]
          [word (blanks s (range-end stars) b)] [finish (word-end s word b)]
-         [state (hashtable-ref (settings-states settings) (substring s word finish) #f)]
+         [state (and (or (fx= finish b) (at? s finish b #\space))
+                     (hashtable-ref (settings-states settings) (substring s word finish) #f))]
          [todo (and state (make-range 'todo word finish))]
          [start (if state (blanks s finish b) word)]
          [tags (headline-tags s start (trim s start b))]
@@ -35,7 +36,7 @@
          [priority (priority-at s start right)]
          [p (if priority (blanks s (range-end priority) right) start)]
          [comment (and (fx<= (fx+ p 7) right) (string=? (substring s p (fx+ p 7)) "COMMENT")
-                       (or (fx= (fx+ p 7) right) (blank? (string-ref s (fx+ p 7))))
+                       (or (fx= (fx+ p 7) right) (at? s (fx+ p 7) right #\space))
                        (make-range 'comment p (fx+ p 7)))]
          [left (if comment (blanks s (range-end comment) right) p)]
          [title (make-range 'title left (trim s left right))])

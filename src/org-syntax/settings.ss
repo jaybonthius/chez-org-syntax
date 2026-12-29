@@ -1,6 +1,6 @@
 (define-record-type settings
   (sealed #t)
-  (fields todo-words done-words states types abbreviations radio))
+  (fields todo-words done-words states types max-type-length abbreviations radio))
 
 (define link-types
   '("id" "file+sys" "file+emacs" "shell" "news" "mailto" "https" "http" "ftp"
@@ -11,6 +11,7 @@
   (define states (string-table))
   (define types (string-table))
   (define abbreviations (string-table))
+  (define max-type-length 0)
   (define all '())
   (define done '())
   (define (sequence! xs)
@@ -26,7 +27,9 @@
                      (when done? (set! done (cons name done)))
                      (hashtable-set! states name (if done? 'done 'todo))))
                  (loop (cdr xs) finished?)])))))
-  (for-each (lambda (type) (hashtable-set! types (string-downcase type) #t))
+  (for-each (lambda (type)
+              (set! max-type-length (fxmax max-type-length (string-length type)))
+              (hashtable-set! types (string-downcase type) #t))
     (append extra-types link-types))
   (let loop ([i 0])
     (when (fx< i (vector-length lines))
@@ -46,4 +49,4 @@
           [(latex-environment) (loop (fx+ (or (line-close l) i) 1))]
           [else (loop (fx+ i 1))]))))
   (when (null? all) (sequence! defaults))
-  (make-settings (freeze (reverse all)) (freeze (reverse done)) states types abbreviations #f))
+  (make-settings (freeze (reverse all)) (freeze (reverse done)) states (hashtable-copy types #f) max-type-length abbreviations #f))

@@ -1,10 +1,11 @@
 from collections import Counter
 from pathlib import Path
+import hashlib
 import json
-import os
 import subprocess
 import sys
 import tempfile
+import urllib.request
 from cases import C
 
 INLINE = set('''bold italic underline strike-through verbatim code link timestamp
@@ -27,6 +28,18 @@ def generate():
         yield f'nested-{i}', f'{a}one {b}two{b} three{a}\n\n{a}{b}x{b}{a}\n'
     for i, end in enumerate('.,_()[]!?:;~/=+-#%&\'"'):
         yield f'plain-{i}', f'https://here/path{end} end\n'
+
+
+def fetch(directory):
+    for line in Path('tests/corpus.txt').read_text().splitlines():
+        name, path, expected = line.split()
+        with urllib.request.urlopen('https://raw.githubusercontent.com/' + path, timeout=30) as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise ValueError(f'unexpected contents at {path}')
+        file = directory/(name + '.org')
+        file.write_bytes(data)
+        yield file
 
 
 def groups(paths):
@@ -74,13 +87,16 @@ def datum(x):
 def main(scheme, dirs, obj, lisp, *files):
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
-        for group, data in groups(list(map(Path, files))):
+        paths = list(map(Path, files)) or list(fetch(Path(tmp)))
+        for group, data in groups(paths):
             base = Path(tmp)/group
             base.mkdir()
             ref = reference(data, lisp, base)
             answers = {n: normalized(t, ref[n]) for n, t in data.items()}
-            if group == 'cases' and os.getenv('SAVE_ANSWERS'):
-                Path('tests/answers.ss').write_text(''.join(datum([n,t,answers[n]])+'\n' for n,t in data.items()))
+            if group == 'cases':
+                golden = ''.join(datum([n, t, answers[n]])+'\n' for n, t in data.items())
+                if Path('tests/answers.ss').read_text() != golden:
+                    raise ValueError('checked-in answers differ from Org')
             with (base/'input.ss').open('w') as f:
                 for n, t in data.items():
                     print(datum([n, t]), file=f)
@@ -88,7 +104,7 @@ def main(scheme, dirs, obj, lisp, *files):
                                     stdout=subprocess.PIPE, text=True, check=True)
             scores = [[0,0,0], [0,0,0]]
             wrong = 0
-            for line, (n, t) in zip(result.stdout.splitlines(), data.items(), strict=True):
+            for line, (n, t) in zip(result.stdout.rstrip('\n').split('\n'), data.items(), strict=True):
                 actual = json.loads(line)
                 for i in range(2):
                     want, got = (Counter(datum(r) for r in rows if (r[0] in INLINE) == i)

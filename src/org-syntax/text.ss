@@ -4,6 +4,7 @@
 (define (letter? c) (or (char<=? #\a c #\z) (char<=? #\A c #\Z)))
 (define (alphanumeric? c) (or (char-alphabetic? c) (char-numeric? c)))
 (define (label? c) (or (alphanumeric? c) (memv c '(#\_ #\-))))
+(define (footnote-label? c) (or (label? c) (memq (char-general-category c) '(So Sc))))
 (define (at? s i end c) (and (fx< i end) (char=? (string-ref s i) c)))
 
 (define (prefix? s i end str)

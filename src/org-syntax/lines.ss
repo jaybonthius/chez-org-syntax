@@ -12,11 +12,14 @@
          [name (string-upcase (substring s key k))]
          [dual? (member name '("CAPTION" "RESULTS"))]
          [close (and dual? (at? s k b #\[) (find-char s (fx+ k 1) b #\]))]
+         [ordinary? (and (not close) (at? s k b #\[))]
+         [k (if ordinary? (skip s k b (lambda (c) (not (memv c '(#\space #\tab #\:))))) k)]
+         [name (if ordinary? (string-upcase (substring s key k)) name)]
          [j (if close (fx+ close 1) k)])
     (and (fx> k key) (at? s j b #\:)
          (make-keyword name k (and close (make-range 'option (fx+ k 1) close))
            (blanks s (fx+ j 1) b)
-           (or dual? (member name '("DATA" "HEADER" "HEADERS" "LABEL" "NAME" "PLOT"
+           (or (and dual? (not ordinary?)) (member name '("DATA" "HEADER" "HEADERS" "LABEL" "NAME" "PLOT"
                                     "RESNAME" "RESULT" "SOURCE" "SRCNAME" "TBLNAME"))
                (prefix? name 0 (string-length name) "ATTR_"))))))
 
@@ -36,7 +39,7 @@
 (define (classify s start a b indent)
   (define (line kind data) (make-line start b a indent kind data #f))
   (define (prefix str) (prefix? s a b str))
-  (define (single?) (or (fx= (fx+ a 1) b) (blank? (string-ref s (fx+ a 1)))))
+  (define (single?) (or (fx= (fx+ a 1) b) (at? s (fx+ a 1) b #\space)))
   (define (plan?) (or (prefix "SCHEDULED:") (prefix "DEADLINE:") (prefix "CLOSED:")))
   (define (text) (line 'text #f))
   (cond
@@ -81,8 +84,7 @@
                     [else (text)])]
        [(#\c #\C #\s #\S #\d #\D)
         (cond [(plan?) (line 'planning #f)]
-              [(and (prefix "CLOCK:") (let ([p (blanks s (fx+ a 6) b)])
-                                        (or (at? s p b #\[) (prefix? s p b "=>")))) (line 'clock #f)]
+              [(and (prefix "CLOCK:") (clock? s (blanks s (fx+ a 6) b) (trim s a b))) (line 'clock #f)]
               [else (text)])]
        [else (text)])]))
 
@@ -110,12 +112,12 @@
             (let back ([j (fx- b 2)])
               (when (fx>= j (fx+ a 4))
                 (cond [(prefix? s (fx- j 4) b "\\end{")
-                       (hashtable-set! environments (substring s (fx+ j 1) (fx- b 1)) i)]
+                       (hashtable-set! environments (string-downcase (substring s (fx+ j 1) (fx- b 1))) i)]
                       [(or (alphanumeric? (string-ref s j)) (char=? (string-ref s j) #\*)) (back (fx- j 1))]))))
           (case kind
             [(block) (line-close-set! l (hashtable-ref blocks data #f))]
             [(end-block) (hashtable-set! blocks data i)]
-            [(latex-environment) (line-close-set! l (hashtable-ref environments data #f))]
+            [(latex-environment) (line-close-set! l (hashtable-ref environments (string-downcase data) #f))]
             [(drawer) (line-close-set! l drawer)]
             [(dynamic-block) (line-close-set! l dynamic)]
             [(grid) (line-close-set! l grid)])

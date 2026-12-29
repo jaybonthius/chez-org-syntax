@@ -38,11 +38,15 @@
         (when (fx< i b)
           (let ([c (string-ref s i)] [j (fx+ i 1)])
             (cond
-              [(and (char=? c #\\) (eq? format 'bracket) (fx< j b) (memv (string-ref s j) '(#\[ #\])))
-               (put-char p (string-ref s j)) (loop (fx+ j 1))]
-              [(and (space? c) (eq? format 'bracket))
+              [(and (char=? c #\\) (eq? format 'bracket))
+               (let* ([k (skip s j b (lambda (c) (char=? c #\\)))]
+                      [escape? (or (fx= k b) (memv (string-ref s k) '(#\[ #\])))])
+                 (put-string p s i (if escape? (fxsrl (fx- k i) 1) (fx- k i)))
+                 (loop k))]
+              [(and (space? c) (memq format '(bracket angle)))
                (let* ([end (blanks s i b)] [next (skip s end b space?)])
-                 (if (fx= end next) (put-string p s i (fx- end i)) (put-char p #\space))
+                 (cond [(fx= end next) (put-string p s i (fx- end i))]
+                       [(eq? format 'bracket) (put-char p #\space)])
                  (loop next))]
               [else (put-char p c) (loop j)])))))))
 
@@ -173,5 +177,5 @@
           (vector-for-each walk (org-node-children node))))
     (and (pair? targets)
          (make-settings (settings-todo-words config) (settings-done-words config)
-           (settings-states config) (settings-types config) (settings-abbreviations config)
+           (settings-states config) (settings-types config) (settings-max-type-length config) (settings-abbreviations config)
            (radio-matches s targets)))))

@@ -7,7 +7,7 @@
 (defun reference-parts (node kind)
   (mapcar (lambda (key)
             (let ((x (org-element-property key node)))
-              (cond ((stringp x) (substring-no-properties (string-trim x)))
+              (cond ((stringp x) (substring-no-properties (if (eq key :bullet) (string-trim x) x)))
                     ((and x (symbolp x)) (symbol-name x))
                     (t x))))
           (pcase kind

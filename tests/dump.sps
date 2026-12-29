@@ -1,5 +1,6 @@
 (import (chezscheme) (org-syntax))
 (include "rows.ss")
+(include "ranges.ss")
 
 (define (json x)
   (cond
@@ -26,5 +27,7 @@
     (let loop ()
       (let ([entry (read p)])
         (unless (eof-object? entry)
-          (let ([s (cadr entry)]) (json (rows s (org-parse s))) (newline))
+          (let* ([s (cadr entry)] [tree (org-parse s)])
+            (check-ranges s tree)
+            (json (rows s tree)) (newline))
           (loop))))))
